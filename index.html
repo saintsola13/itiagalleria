@@ -86,6 +86,7 @@
     #audio-btn { position: fixed; bottom: 1.5rem; right: 1.5rem; z-index: 999; background: transparent; border: 1px solid rgba(255,255,255,0.25); color: rgba(255,255,255,0.5); font-family: Georgia, serif; font-size: 11px; letter-spacing: 0.15rem; padding: 7px 14px; cursor: pointer; text-transform: uppercase; transition: all 0.2s; border-radius: 3px; }
     #audio-btn:hover { color: #fff; border-color: rgba(255,255,255,0.6); }
   </style>
+<link rel="stylesheet" href="morphosis-v1.css">
 </head>
 <body>
 <div id="splash">
@@ -94,6 +95,7 @@
     <button class="splash-btn" onclick="enterGallery()">Enter Gallery</button>
     <button class="splash-btn" onclick="startLive()">Live Gallery</button>
     <button class="splash-btn" onclick="startDreamWalk()">Dream Walk</button>
+    <button class="splash-btn" id="morph-open">Morphosis</button>
     <button class="splash-btn" onclick="ITIA_openFamily()">I T I A Family</button>
   </div>
   <div id="splash-footer" style="cursor:default;">ITHINKITSART</div>
@@ -155,6 +157,15 @@
 </div>
 <audio id="bg-audio" src="/assets/audio/ambient.mp3" loop preload="auto" playsinline></audio>
 <button id="audio-btn" onclick="toggleAudio()">♪ MUTE</button>
+<section id="morph-room" role="dialog" aria-modal="true" aria-label="Morphosis" hidden>
+  <button id="morph-stage" type="button" aria-label="ITIA logo. Reveal the next artwork.">
+    <img id="morph-still" alt="" draggable="false">
+    <canvas id="morph-paint" aria-hidden="true" hidden></canvas>
+  </button>
+  <button id="morph-exit" type="button" aria-label="Exit Morphosis">Exit</button>
+  <div id="morph-credit" aria-live="polite"></div>
+  <div id="morph-note" role="status"></div>
+</section>
 <script src="sky0.js"></script>
 <script src="sky1.js"></script>
 <script src="sky2.js"></script>
@@ -170,6 +181,7 @@
 <script src="family.js?v=2"></script>
 <script src="admin.js?v=3"></script>
 <script src="app.js?v=4"></script>
+<script src="morphosis-v1.js" defer></script>
 <script>
   (function(){
     var audio = document.getElementById('bg-audio');
