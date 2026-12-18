@@ -17,7 +17,7 @@ precision mediump float;
 varying vec2 p;
 uniform sampler2D A,B;
 uniform vec2 fitA,fitB,origin,metric;
-uniform float progress,phase,reach,flipA,snapA;
+uniform float progress,phase,reach,flipA,snapA,swirl;
 vec4 picture(sampler2D s,vec2 xy,vec2 fit) {
  vec2 v=(xy-.5)/fit+.5;vec2 k=step(vec2(0.),v)*(1.-step(vec2(1.),v));
  vec4 c=texture2D(s,clamp(v,0.,1.));vec3 ground=vec3(0.);
@@ -46,10 +46,15 @@ void main(){
  float front=R*e;
  // Organic multi-frequency liquid contour (small near the touch so it starts dead-on).
  float ang=atan(q.y,q.x);
- vec2 g1=vec2(cos(ang),sin(ang))*2.3+q*1.4+vec2(phase*.55,-phase*.4);
- float b1=fBm(g1)-.5;
+ vec2 g1;float b1;
  float b2=fBm(q*5.2+vec2(-phase*.8,phase*.6)+3.1)-.5;
- float lobe=sin(ang*3.+phase*1.3)*.5+sin(ang*5.-phase*.9+1.7)*.3;
+ // v2.1 subtle vortex motion of the organic rim: the contour twists slightly as the front expands.
+ float swA=swirl*(.42*e+.10*sin(phase*2.2));
+ float angS=ang+swA;
+ vec2 qs=vec2(cos(swA*.6)*q.x-sin(swA*.6)*q.y,sin(swA*.6)*q.x+cos(swA*.6)*q.y);
+ g1=vec2(cos(angS),sin(angS))*2.3+qs*1.4+vec2(phase*.55,-phase*.4);
+ b1=fBm(g1)-.5;
+ float lobe=sin(angS*3.+phase*1.3)*.5+sin(angS*5.-phase*.9+1.7)*.3;
  float near=smoothstep(0.,.10,d);
  float wob=(b1*.15+b2*.05+lobe*.035)*near;
  float rr=d-front+wob;
@@ -69,11 +74,21 @@ void main(){
  // Refraction: bend both artworks along the radial normal, slight tangential flow.
  float flow=(b1*.6+b2*.4)*crest*settle*bloom;
  vec2 disp=n*ripple*.034+tang*flow*.022;
+ // v2.1 silky liquid swirl: gentle tangential curl around the exact touch origin,
+ // concentrated on the active crest and its soft wake. Outgoing art curls into the wave,
+ // incoming art uncurls out of it; settle envelope returns everything to zero twist.
+ float wakeSoft=smoothstep(.0,.04,front-d)*exp(-max(front-d,0.)*2.2);
+ float swirlBand=crest*.85+wakeSoft*.55+ahead*.30;
+ float swirlEnv=swirlBand*settle*bloom*smoothstep(0.,.05,d);
+ float curlOut=swirl*.24*swirlEnv;          // radians-equivalent tangential pull (scaled by radius below)
+ float curlIn=-swirl*.17*swirlEnv;          // incoming uncurls in the opposite sense
+ vec2 swirlA=tang*curlOut*min(d,.9);
+ vec2 swirlB=tang*curlIn*min(d,.9);
  // Contact impulse: small droplet swell at the touch point, early only.
  float core=exp(-d*d*90.)*exp(-progress*7.)*sin(d*40.-phase*14.)*.010;
  disp+=n*core;
- vec2 aShift=disp/metric;
- vec2 bShift=disp*.8/metric;
+ vec2 aShift=(disp+swirlA)/metric;
+ vec2 bShift=(disp*.8+swirlB)/metric;
  vec4 old=srcA(p+aShift);
  vec4 fresh=picture(B,p+bShift,fitB);
  vec3 col=mix(old.rgb,fresh.rgb,m);
@@ -143,7 +158,7 @@ function init(){
   gl.useProgram(program);buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
   gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
   const at=gl.getAttribLocation(program,'a');gl.enableVertexAttribArray(at);gl.vertexAttribPointer(at,2,gl.FLOAT,false,0,0);
-  u=Object.fromEntries('A B fitA fitB origin metric progress phase reach flipA snapA'.split(' ').map(k=>[k,gl.getUniformLocation(program,k)]));
+  u=Object.fromEntries('A B fitA fitB origin metric progress phase reach flipA snapA swirl'.split(' ').map(k=>[k,gl.getUniformLocation(program,k)]));
   gl.uniform1i(u.A,0);gl.uniform1i(u.B,1);
  }catch(err){gl=null;try{console.warn('Morphosis WebGL unavailable',err&&err.message);}catch{}}
 }
@@ -211,6 +226,7 @@ function paint(t,p,toFbo){
  fl('reach',Math.hypot(Math.max(t.origin[0],1-t.origin[0])*metric[0],Math.max(t.origin[1],1-t.origin[1])*metric[1]));
  fl('progress',p);fl('phase',t.elapsed);fl('snapA',snap?1:0);
  fl('flipA',snap?1:0); // FBO rows are stored bottom-up; image uploads top-down
+ fl('swirl',t.swirl||1);
  gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
  if(toFbo){gl.bindFramebuffer(gl.FRAMEBUFFER,null);snapWritten=dst;}
  return true;
@@ -286,8 +302,9 @@ function crossfade(){
  void img.offsetWidth;img.style.opacity='1';
  fadeTimer=setTimeout(()=>{fadeTimer=0;commit();},FADE+20);
 }
+let swirlDir=1; // v2.1: alternate swirl direction on consecutive morphs
 function startGL(origin){
- const t={origin,last:null,elapsed:0,p:0.0001};
+ const t={origin,last:null,elapsed:0,p:0.0001,swirl:swirlDir};swirlDir=-swirlDir;
  active=t;
  paint(t,0.0001);canvas.hidden=false;
  function tick(ts){
@@ -391,5 +408,5 @@ room.addEventListener('keydown',e=>{
 });
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();lost=true;canvas.hidden=true;fbos=[null,null];fboTexs=[null,null];fboW=fboH=0;snapIdx=-1;if(current)current.tex=null;if(next)next.tex=null;if(after)after.tex=null;if(raf){cancelAnimationFrame(raf);commit();}});
 canvas.addEventListener('webglcontextrestored',()=>{lost=false;tried=false;fboOK=true;init();});
-window.__morphosis={version:'2.0.0',state:()=>({index,running:!!raf,fading,hasNext:!!next,hasAfter:!!after,snap:!!(current&&current.snap),fboOK,gl:!!gl,queued:!!queued,credit:credit.textContent,nextName:next&&next.entry&&next.entry.name,currentName:current&&current.entry&&current.entry.name,progress:active&&active.p})};
+window.__morphosis={version:'2.1.0',state:()=>({index,running:!!raf,fading,hasNext:!!next,hasAfter:!!after,snap:!!(current&&current.snap),fboOK,gl:!!gl,queued:!!queued,credit:credit.textContent,nextName:next&&next.entry&&next.entry.name,swirl:active&&active.swirl,currentName:current&&current.entry&&current.entry.name,progress:active&&active.p,swirl:active&&active.swirl,nextSwirl:swirlDir})};
 })();
