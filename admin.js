@@ -7,38 +7,47 @@
 
   var API = 'https://itiagalleria.xyz/api';
 
-  // Simple hash — not cryptographic, but keeps PW out of plain sight
-  function hashStr(s) {
-    var h = 0x811c9dc5;
-    for (var i = 0; i < s.length; i++) {
-      h ^= s.charCodeAt(i);
-      h = (h * 0x01000193) >>> 0;
-    }
-    return h.toString(16);
-  }
-  var PW_HASH = hashStr('ITIA4Life22');
+  // ── Auth (server-verified; no password or hash stored in this file) ──
 
   var SESSION_KEY = 'itia_admin_session';
   var NAMES_KEY   = 'itia_nft_names';
   var HIDDEN_KEY  = 'itia_hidden_ids';
 
-  // ── Auth ──────────────────────────────────────────────────
-
-  function isLoggedIn() {
-    return sessionStorage.getItem(SESSION_KEY) === PW_HASH;
+  function getSessionToken() {
+    try { return sessionStorage.getItem(SESSION_KEY) || ''; } catch (e) { return ''; }
   }
 
+  function isLoggedIn() {
+    return Boolean(getSessionToken());
+  }
+
+  // Verifies the password against the Worker (POST /api/auth/verify).
+  // Resolves { ok: true } or { ok: false, msg }.
   function login(pw) {
-    if (hashStr(pw) === PW_HASH) {
-      sessionStorage.setItem(SESSION_KEY, PW_HASH);
-      return true;
-    }
-    return false;
+    return fetch('https://itiagalleria.xyz/api/auth/verify', {
+      method: 'POST',
+      headers: { 'X-Admin-Token': pw }
+    }).then(function (r) {
+      if (r.status === 200) {
+        try { sessionStorage.setItem(SESSION_KEY, pw); } catch (e) {}
+        return { ok: true };
+      }
+      if (r.status === 429) return { ok: false, msg: 'Too many attempts. Try again later.' };
+      return { ok: false, msg: 'Wrong password.' };
+    }).catch(function () {
+      return { ok: false, msg: 'Could not verify. Check connection.' };
+    });
   }
 
   function logout() {
-    sessionStorage.removeItem(SESSION_KEY);
+    try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {}
     hideAdminPanel();
+  }
+
+  // Logs out cleanly if the server rejects the session token (e.g. password rotated).
+  function checkAuthResponse(r) {
+    if (r && r.status === 401) logout();
+    return r;
   }
 
   // ── Name overrides (local — only for built-in pieces) ────
@@ -178,7 +187,7 @@
     overlay.addEventListener('click', function (e) {
       if (e.target === overlay) hideAdminPanel();
     });
-    if (window.ITIA_Family) window.ITIA_Family.mountAdmin(document.getElementById('adm-family'), 'ITIA4Life22');
+    if (window.ITIA_Family) window.ITIA_Family.mountAdmin(document.getElementById('adm-family'), getSessionToken());
   }
 
   // ── Manage list ──────────────────────────────────────────
@@ -285,10 +294,10 @@
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-Admin-Token': 'ITIA4Life22'
+          'X-Admin-Token': getSessionToken()
         },
         body: JSON.stringify({ id: id, name: newName })
-      }).catch(function () {});
+      }).then(checkAuthResponse).catch(function () {});
     } else {
       var overrides = loadNameOverrides();
       overrides[String(id)] = newName;
@@ -342,8 +351,8 @@
       // Delete from server
       fetch(API + '/delete?id=' + encodeURIComponent(nft.id), {
         method: 'DELETE',
-        headers: { 'X-Admin-Token': 'ITIA4Life22' }
-      }).catch(function () {});
+        headers: { 'X-Admin-Token': getSessionToken() }
+      }).then(checkAuthResponse).catch(function () {});
     } else {
       // Hide locally
       var hidden = getHidden();
@@ -373,9 +382,10 @@
       formData.append('file', fileEl.files[0]);
       fetch(API + '/upload', {
         method: 'POST',
-        headers: { 'X-Admin-Token': 'ITIA4Life22' },
+        headers: { 'X-Admin-Token': getSessionToken() },
         body: formData
       })
+      .then(checkAuthResponse)
       .then(function (r) { return r.json(); })
       .then(function (res) {
         if (res.ok) {
@@ -392,9 +402,10 @@
       showMsg(msg, 'Saving...', 'rgba(255,255,255,0.4)');
       fetch(API + '/upload-url', {
         method: 'POST',
-        headers: { 'X-Admin-Token': 'ITIA4Life22', 'Content-Type': 'application/json' },
+        headers: { 'X-Admin-Token': getSessionToken(), 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: name, url: urlVal })
       })
+      .then(checkAuthResponse)
       .then(function (r) { return r.json(); })
       .then(function (res) {
         if (res.ok) {
@@ -479,16 +490,27 @@
     var pwInput = document.getElementById('adm-pw-input');
     pwInput.focus();
 
+    var verifying = false;
     function tryLogin() {
+      if (verifying) return;
       var pw = pwInput.value;
-      if (login(pw)) {
-        document.body.removeChild(modal);
-        showAdminPanel();
-      } else {
-        document.getElementById('adm-pw-err').textContent = 'Wrong password.';
-        pwInput.value = '';
-        pwInput.focus();
-      }
+      var btn = document.getElementById('adm-pw-submit');
+      var err = document.getElementById('adm-pw-err');
+      verifying = true;
+      btn.disabled = true;
+      err.textContent = 'Checking...';
+      login(pw).then(function (res) {
+        verifying = false;
+        btn.disabled = false;
+        if (res && res.ok) {
+          if (modal.parentNode) document.body.removeChild(modal);
+          showAdminPanel();
+        } else {
+          err.textContent = (res && res.msg) || 'Wrong password.';
+          pwInput.value = '';
+          pwInput.focus();
+        }
+      });
     }
 
     document.getElementById('adm-pw-submit').addEventListener('click', tryLogin);
