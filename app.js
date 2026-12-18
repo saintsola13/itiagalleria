@@ -43,7 +43,8 @@ function hapticClose()  { haptic(6); }
 function hapticPause()  { haptic([10, 20, 10]); }
 
 let current = 0, lbContext = 'gallery';
-function pieceSrc(n) { if (!n) return ''; var m = window.ITIA_FULL || {}; return m[String(n.id)] || n.full || n.img || ''; }
+function safeImgUrl(u) { var s = u == null ? '' : String(u).trim(); return (/^https:\/\//i.test(s) || /^\/(?!\/)/.test(s)) ? s : ''; }
+function pieceSrc(n) { if (!n) return ''; var m = window.ITIA_FULL || {}; return safeImgUrl(m[String(n.id)]) || safeImgUrl(n.full) || safeImgUrl(n.img); }
 function pieceDownloadName(n) {
   var base = String((n && n.name) || 'itia').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'itia';
   var src = pieceSrc(n);
@@ -54,10 +55,11 @@ function pieceDownloadName(n) {
 function openLB(i, context) {
   current = i; lbContext = context || 'gallery';
   const n = NFTS[i];
+  const thumb = safeImgUrl(n && n.img);
   const src = pieceSrc(n);
   var lbImg = document.getElementById('lb-img');
-  lbImg.src = n.img;
-  if (src && src !== n.img) {
+  if (thumb) lbImg.src = thumb; else lbImg.removeAttribute('src');
+  if (src && src !== thumb) {
     var want = i, pre = new Image();
     pre.onload = function () { if (current === want) lbImg.src = src; };
     pre.src = src;
@@ -69,21 +71,28 @@ function openLB(i, context) {
   document.getElementById('lb-nav').classList.toggle('hidden', lbContext === 'dreamwalk');
   var dl = document.getElementById('lb-dl');
   if (dl) {
-    dl.href = src;
-    dl.textContent = (src !== n.img) ? 'Download 4K' : 'Download';
-    dl.setAttribute('download', pieceDownloadName(n));
-    dl.onclick = function (e) {
-      e.preventDefault();
-      fetch(src).then(function (r) { return r.blob(); }).then(function (b) {
-        var a = document.createElement('a');
-        a.href = URL.createObjectURL(b);
-        a.download = pieceDownloadName(n);
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
-      }).catch(function () { window.open(src, '_blank'); });
-    };
+    if (src) {
+      dl.href = src;
+      dl.textContent = (src !== thumb) ? 'Download 4K' : 'Download';
+      dl.setAttribute('download', pieceDownloadName(n));
+      dl.onclick = function (e) {
+        e.preventDefault();
+        fetch(src).then(function (r) { return r.blob(); }).then(function (b) {
+          var a = document.createElement('a');
+          a.href = URL.createObjectURL(b);
+          a.download = pieceDownloadName(n);
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+        }).catch(function () { window.open(src, '_blank', 'noopener,noreferrer'); });
+      };
+    } else {
+      dl.removeAttribute('href');
+      dl.removeAttribute('download');
+      dl.textContent = 'Download';
+      dl.onclick = function (e) { e.preventDefault(); };
+    }
   }
   document.getElementById('overlay').classList.add('on');
   soundOpen(); hapticOpen();
@@ -119,20 +128,20 @@ function startLive() {
   document.getElementById('live').style.display = 'block';
   const imgA = document.getElementById('live-img-a'), imgB = document.getElementById('live-img-b');
   imgA.style.opacity = '1'; imgB.style.opacity = '0';
-  imgA.src = NFTS[0].img;
+  imgA.src = safeImgUrl(NFTS[0].img);
   document.getElementById('live-title').textContent = NFTS[0].name;
-  imgB.src = NFTS[1 % NFTS.length].img;
+  imgB.src = safeImgUrl(NFTS[1 % NFTS.length].img);
   liveTimer = setInterval(advanceLive, 3500);
 }
 function advanceLive() {
   liveIndex = (liveIndex + 1) % NFTS.length;
   const imgA = document.getElementById('live-img-a'), imgB = document.getElementById('live-img-b');
   const titleEl = document.getElementById('live-title');
-  if (activeSlot === 'a') { imgB.src = NFTS[liveIndex].img; imgB.style.opacity='1'; imgA.style.opacity='0'; activeSlot='b'; }
-  else { imgA.src = NFTS[liveIndex].img; imgA.style.opacity='1'; imgB.style.opacity='0'; activeSlot='a'; }
+  if (activeSlot === 'a') { imgB.src = safeImgUrl(NFTS[liveIndex].img); imgB.style.opacity='1'; imgA.style.opacity='0'; activeSlot='b'; }
+  else { imgA.src = safeImgUrl(NFTS[liveIndex].img); imgA.style.opacity='1'; imgB.style.opacity='0'; activeSlot='a'; }
   titleEl.style.opacity = '0';
   setTimeout(() => { titleEl.textContent = NFTS[liveIndex].name; titleEl.style.opacity = '1'; }, 800);
-  new Image().src = NFTS[(liveIndex + 1) % NFTS.length].img;
+  var _nextImg = safeImgUrl(NFTS[(liveIndex + 1) % NFTS.length].img); if (_nextImg) new Image().src = _nextImg;
 }
 function stopLive() {
   hapticClose(); soundClose();
@@ -236,7 +245,7 @@ function dwSpawn(side, now) {
   const el = document.createElement('div'); el.className = 'dw-piece';
   const base = dwBaseSize();
   const img = document.createElement('img');
-  img.src = nft.img; img.dataset.nftId = String(nft.id);
+  var _dwSrc = safeImgUrl(nft.img); if (_dwSrc) img.src = _dwSrc; img.dataset.nftId = String(nft.id);
   img.style.cssText = 'width:'+base+'px;height:'+base+'px;object-fit:cover;border-radius:4px;box-shadow:0 20px 70px rgba(0,0,0,0.28);cursor:pointer;';
   const label = document.createElement('div'); label.className = 'dw-label'; label.textContent = nft.name;
   el.appendChild(img); el.appendChild(label);
@@ -298,7 +307,17 @@ function buildGrid() {
     d.addEventListener('mouseenter', function(){ soundHover(); });
     d.addEventListener('touchstart', function(){ soundHover(); hapticTap(); }, { passive: true });
     d.onclick = function(){ openLB(i, 'gallery'); };
-    d.innerHTML='<img src="'+n.img+'" alt="'+n.name+'" loading="lazy"/><div class="info"><div class="cname">'+n.name+'</div></div>';
+    // F3: build card with safe DOM APIs so server-provided n.img / n.name can never be parsed as HTML.
+    const img = document.createElement('img');
+    var _cardSrc = safeImgUrl(n.img); if (_cardSrc) img.setAttribute('src', _cardSrc);
+    img.alt = n.name == null ? '' : String(n.name);
+    img.loading = 'lazy';
+    const info = document.createElement('div'); info.className = 'info';
+    const cname = document.createElement('div'); cname.className = 'cname';
+    cname.textContent = n.name == null ? '' : String(n.name);
+    info.appendChild(cname);
+    d.appendChild(img);
+    d.appendChild(info);
     g.appendChild(d);
   });
 }
