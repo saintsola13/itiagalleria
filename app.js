@@ -298,7 +298,17 @@ function buildGrid() {
     d.addEventListener('mouseenter', function(){ soundHover(); });
     d.addEventListener('touchstart', function(){ soundHover(); hapticTap(); }, { passive: true });
     d.onclick = function(){ openLB(i, 'gallery'); };
-    d.innerHTML='<img src="'+n.img+'" alt="'+n.name+'" loading="lazy"/><div class="info"><div class="cname">'+n.name+'</div></div>';
+    // F3: build card with safe DOM APIs so server-provided n.img / n.name can never be parsed as HTML.
+    const img = document.createElement('img');
+    img.setAttribute('src', n.img == null ? '' : String(n.img));
+    img.alt = n.name == null ? '' : String(n.name);
+    img.loading = 'lazy';
+    const info = document.createElement('div'); info.className = 'info';
+    const cname = document.createElement('div'); cname.className = 'cname';
+    cname.textContent = n.name == null ? '' : String(n.name);
+    info.appendChild(cname);
+    d.appendChild(img);
+    d.appendChild(info);
     g.appendChild(d);
   });
 }
