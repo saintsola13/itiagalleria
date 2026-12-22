@@ -1,12 +1,8 @@
 'use strict';
 (() => {
-/* MORPHOSIS v2: liquid touch-origin morph (itiagalleria.xyz).
-   Liquid language from stsola.com REANIV_CORE analytic ripples (expanding wave front,
-   sin-ring displacement, slope-based glossy specular). v2: swift ~660ms liquid wave
-   blooming from the exact touch point, organic multi-frequency front, refraction of
-   both artworks across the crest, trailing rings + specular sheen, mid-morph re-tap
-   chains from the new point via a framebuffer snapshot, pointer tap/scroll guard,
-   reduced-motion crossfade. */
+/* MORPHOSIS v2.2: touch-origin glass refraction and liquid reveal.
+   The artwork stays upright: only radial UV displacement is applied.
+   Preserve the existing renderer, tap guards, re-tap snapshots and reduced-motion path. */
 const VS=`attribute vec2 a;varying vec2 p;void main(){p=vec2((a.x+1.)*.5,(1.-a.y)*.5);gl_Position=vec4(a,0.,1.);}`;
 const FS=`
 #ifdef GL_FRAGMENT_PRECISION_HIGH
@@ -17,7 +13,7 @@ precision mediump float;
 varying vec2 p;
 uniform sampler2D A,B;
 uniform vec2 fitA,fitB,origin,metric;
-uniform float progress,phase,reach,flipA,snapA,swirl;
+uniform float progress,phase,reach,flipA,snapA;
 vec4 picture(sampler2D s,vec2 xy,vec2 fit) {
  vec2 v=(xy-.5)/fit+.5;vec2 k=step(vec2(0.),v)*(1.-step(vec2(1.),v));
  vec4 c=texture2D(s,clamp(v,0.,1.));vec3 ground=vec3(0.);
@@ -27,84 +23,41 @@ vec4 srcA(vec2 xy){
  if(snapA>.5){vec2 v=clamp(xy,0.,1.);if(flipA>.5)v.y=1.-v.y;return vec4(texture2D(A,v).rgb,1.);}
  return picture(A,xy,fitA);
 }
-float h(vec2 x){return fract(sin(dot(x,vec2(127.1,311.7)))*43758.5453);}
-float noise(vec2 x){
- vec2 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
- return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1)),f.x),f.y);
-}
-float fBm(vec2 x){
- return .58*noise(x)+.28*noise(x*2.06+6.)+.14*noise(x*4.13-7.);
-}
 void main(){
  if(progress<=0.){gl_FragColor=srcA(p);return;}
  if(progress>=1.){gl_FragColor=picture(B,p,fitB);return;}
- vec2 q=(p-origin)*metric;float d=length(q);
- vec2 n=q/max(d,.0001);vec2 tang=vec2(-n.y,n.x);
- // Swift ease-out front: leaves the finger immediately, reaches the far corner, settles.
- float e=1.-pow(1.-progress,2.3);
- float R=reach+.24;
- float front=R*e;
- // Organic multi-frequency liquid contour (small near the touch so it starts dead-on).
- float ang=atan(q.y,q.x);
- vec2 g1;float b1;
- float b2=fBm(q*5.2+vec2(-phase*.8,phase*.6)+3.1)-.5;
- // v2.1 subtle vortex motion of the organic rim: the contour twists slightly as the front expands.
- float swA=swirl*(.42*e+.10*sin(phase*2.2));
- float angS=ang+swA;
- vec2 qs=vec2(cos(swA*.6)*q.x-sin(swA*.6)*q.y,sin(swA*.6)*q.x+cos(swA*.6)*q.y);
- g1=vec2(cos(angS),sin(angS))*2.3+qs*1.4+vec2(phase*.55,-phase*.4);
- b1=fBm(g1)-.5;
- float lobe=sin(angS*3.+phase*1.3)*.5+sin(angS*5.-phase*.9+1.7)*.3;
- float near=smoothstep(0.,.10,d);
- float wob=(b1*.15+b2*.05+lobe*.035)*near;
- float rr=d-front+wob;
- // Soft liquid reveal edge.
- float width=.05+.02*progress;
- float m=1.-smoothstep(-width,width,rr);
- // Envelope dying as the wave settles, so the final frame is razor sharp.
- float settle=1.-smoothstep(.62,1.,progress);
- float bloom=smoothstep(0.,.06,progress);
- // Crest ring + trailing concentric ripples behind the front (REANIV analytic form).
- float crest=exp(-rr*rr*150.);
- float behind=smoothstep(.0,.05,front-d)*exp(-max(front-d,0.)*3.4);
- float ahead=exp(-max(d-front,0.)*9.);
- float ring=sin(rr*34.-phase*11.);
- float trail=sin((front-d)*30.-phase*8.)*.55*behind;
- float ripple=(ring*(crest*.9+ahead*.25)+trail)*settle*bloom;
- // Refraction: bend both artworks along the radial normal, slight tangential flow.
- float flow=(b1*.6+b2*.4)*crest*settle*bloom;
- vec2 disp=n*ripple*.034+tang*flow*.022;
- // v2.1 silky liquid swirl: gentle tangential curl around the exact touch origin,
- // concentrated on the active crest and its soft wake. Outgoing art curls into the wave,
- // incoming art uncurls out of it; settle envelope returns everything to zero twist.
- float wakeSoft=smoothstep(.0,.04,front-d)*exp(-max(front-d,0.)*2.2);
- float swirlBand=crest*.85+wakeSoft*.55+ahead*.30;
- float swirlEnv=swirlBand*settle*bloom*smoothstep(0.,.05,d);
- float curlOut=swirl*.24*swirlEnv;          // radians-equivalent tangential pull (scaled by radius below)
- float curlIn=-swirl*.17*swirlEnv;          // incoming uncurls in the opposite sense
- vec2 swirlA=tang*curlOut*min(d,.9);
- vec2 swirlB=tang*curlIn*min(d,.9);
- // Contact impulse: small droplet swell at the touch point, early only.
- float core=exp(-d*d*90.)*exp(-progress*7.)*sin(d*40.-phase*14.)*.010;
- disp+=n*core;
- vec2 aShift=(disp+swirlA)/metric;
- vec2 bShift=(disp*.8+swirlB)/metric;
- vec4 old=srcA(p+aShift);
- vec4 fresh=picture(B,p+bShift,fitB);
- vec3 col=mix(old.rgb,fresh.rgb,m);
- // Glossy specular sheen along the crest from the ripple slope.
- float slope=cos(rr*34.-phase*11.)*crest;
- vec3 N=normalize(vec3(-n*slope*1.6-tang*flow*2.,1.));
- vec3 L=normalize(vec3(-.45,-.55,.7));
- vec3 H=normalize(L+vec3(0.,0.,1.));
- float sp=max(pow(max(dot(N,H),0.),48.)-pow(H.z,48.),0.);
- float band=(crest*.85+behind*.25)*settle*bloom;
- col+=vec3(.88,.91,.96)*sp*band*.55;
- col+=vec3(.80,.84,.90)*crest*settle*bloom*.16;
- col+=vec3(.70,.74,.80)*abs(trail)*settle*bloom*.10;
- // Soft dark trough just ahead of the crest gives the liquid depth.
- col*=1.-.10*ahead*(1.-crest)*settle*bloom*smoothstep(-.02,.06,rr);
- gl_FragColor=vec4(col,1.);
+ vec2 q=(p-origin)*metric;
+ float d=length(q);
+ vec2 n=q/max(d,.0001);
+ // A thick expanding glass wave, centered on the actual touch and never twisting.
+ float front=(reach+.25)*(1.-pow(1.-progress,2.2));
+ float r=d-front;
+ float width=.065+.018*progress;
+ float reveal=1.-smoothstep(-width,width,r);
+ float bloom=smoothstep(0.,.055,progress);
+ float settle=1.-smoothstep(.64,1.,progress);
+ float envelope=bloom*settle;
+ float x=r/.105;
+ float primary=exp(-1.25*x*x);
+ float tailX=(r+.17)/.115;
+ float tail=exp(-1.8*tailX*tailX)*smoothstep(.09,.18,front);
+ float impulse=exp(-d*d*100.)*exp(-progress*8.)*sin(d*36.-phase*12.);
+ // Glass thickness: alternating compression and expansion, only along the normal.
+ float bend=(sin(x*2.8)*primary*.049 + sin(tailX*2.6)*tail*.018 + impulse*.009)*envelope;
+ vec2 disp=n*bend/metric;
+ vec4 outgoing=srcA(p+disp);
+ vec4 incoming=picture(B,p+disp*.82,fitB);
+ vec3 col=mix(outgoing.rgb,incoming.rgb,reveal);
+ // Smooth silver highlights and darker troughs give the wave optical depth.
+ float slope=(cos(x*2.8)*primary*.95+cos(tailX*2.6)*tail*.30)*envelope;
+ vec3 N=normalize(vec3(-n*slope*1.4,1.));
+ vec3 H=normalize(vec3(-.23,-.31,1.));
+ float spec=max(pow(max(dot(N,H),0.),40.)-pow(H.z,40.),0.);
+ float rim=(primary*.13+tail*.055)*envelope;
+ col+=vec3(.88,.92,.98)*(spec*(primary+.35*tail)*.38+rim);
+ float trough=exp(-((x-.7)*(x-.7))*4.);
+ col*=1.-.12*trough*envelope;
+ gl_FragColor=vec4(clamp(col,0.,1.),1.);
 }`;
 const el=id=>document.getElementById('morph-'+id);
 const room=el('room'), stage=el('stage'), canvas=el('paint');
@@ -112,7 +65,7 @@ let still=el('still');
 const exit=el('exit'), open=el('open'), credit=el('credit'), note=el('note');
 const reduce=matchMedia('(prefers-reduced-motion: reduce)');
 const logo={logo:true,img:'morphosis-logo.jpg'};
-const DUR=660, FADE=220;
+const DUR=720, FADE=220;
 let gl,program,buffer,u, tried=false, lost=false;
 let generation=0,raf=0,list=[],index=-1,current,next,pending,queued;
 let after=null, afterPending=false;
@@ -158,7 +111,7 @@ function init(){
   gl.useProgram(program);buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
   gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
   const at=gl.getAttribLocation(program,'a');gl.enableVertexAttribArray(at);gl.vertexAttribPointer(at,2,gl.FLOAT,false,0,0);
-  u=Object.fromEntries('A B fitA fitB origin metric progress phase reach flipA snapA swirl'.split(' ').map(k=>[k,gl.getUniformLocation(program,k)]));
+  u=Object.fromEntries('A B fitA fitB origin metric progress phase reach flipA snapA'.split(' ').map(k=>[k,gl.getUniformLocation(program,k)]));
   gl.uniform1i(u.A,0);gl.uniform1i(u.B,1);
  }catch(err){gl=null;try{console.warn('Morphosis WebGL unavailable',err&&err.message);}catch{}}
 }
@@ -226,7 +179,6 @@ function paint(t,p,toFbo){
  fl('reach',Math.hypot(Math.max(t.origin[0],1-t.origin[0])*metric[0],Math.max(t.origin[1],1-t.origin[1])*metric[1]));
  fl('progress',p);fl('phase',t.elapsed);fl('snapA',snap?1:0);
  fl('flipA',snap?1:0); // FBO rows are stored bottom-up; image uploads top-down
- fl('swirl',t.swirl||1);
  gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
  if(toFbo){gl.bindFramebuffer(gl.FRAMEBUFFER,null);snapWritten=dst;}
  return true;
@@ -302,9 +254,8 @@ function crossfade(){
  void img.offsetWidth;img.style.opacity='1';
  fadeTimer=setTimeout(()=>{fadeTimer=0;commit();},FADE+20);
 }
-let swirlDir=1; // v2.1: alternate swirl direction on consecutive morphs
 function startGL(origin){
- const t={origin,last:null,elapsed:0,p:0.0001,swirl:swirlDir};swirlDir=-swirlDir;
+ const t={origin,last:null,elapsed:0,p:0.0001};
  active=t;
  paint(t,0.0001);canvas.hidden=false;
  function tick(ts){
@@ -408,5 +359,6 @@ room.addEventListener('keydown',e=>{
 });
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();lost=true;canvas.hidden=true;fbos=[null,null];fboTexs=[null,null];fboW=fboH=0;snapIdx=-1;if(current)current.tex=null;if(next)next.tex=null;if(after)after.tex=null;if(raf){cancelAnimationFrame(raf);commit();}});
 canvas.addEventListener('webglcontextrestored',()=>{lost=false;tried=false;fboOK=true;init();});
-window.__morphosis={version:'2.1.0',state:()=>({index,running:!!raf,fading,hasNext:!!next,hasAfter:!!after,snap:!!(current&&current.snap),fboOK,gl:!!gl,queued:!!queued,credit:credit.textContent,nextName:next&&next.entry&&next.entry.name,swirl:active&&active.swirl,currentName:current&&current.entry&&current.entry.name,progress:active&&active.p,swirl:active&&active.swirl,nextSwirl:swirlDir})};
+window.__morphosis={version:'2.2.0',state:()=>({index,running:!!raf,fading,hasNext:!!next,hasAfter:!!after,snap:!!(current&&current.snap),fboOK,gl:!!gl,queued:!!queued,credit:credit.textContent,nextName:next&&next.entry&&next.entry.name,currentName:current&&current.entry&&current.entry.name,progress:active&&active.p})};
 })();
+
