@@ -89,13 +89,13 @@
     /* RE△NIV visual-only landing field. No audio runtime is loaded. */
     #splash { isolation: isolate; }
     #itia-home-field, #itia-home-desaturate { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-    #itia-home-field { z-index: -2; opacity: 0; filter: grayscale(1); transition: opacity 2.4s cubic-bezier(.16,.78,.34,1); }
+    #itia-home-field { z-index: -2; opacity: 0; filter: grayscale(1) brightness(.68); transition: opacity 2.4s cubic-bezier(.16,.78,.34,1); }
     #splash.itia-field-active #itia-home-field { opacity: 1; transition: none; }
     #itia-home-desaturate { z-index: -1; display: none; }
     #splash-logo { touch-action: none; }
     @supports ((backdrop-filter: grayscale(1)) or (-webkit-backdrop-filter: grayscale(1))) {
       #splash.itia-logo-color #itia-home-field { filter: none; }
-      #splash.itia-logo-color #itia-home-desaturate { display: block; backdrop-filter: grayscale(1); -webkit-backdrop-filter: grayscale(1); }
+      #splash.itia-logo-color #itia-home-desaturate { display: block; backdrop-filter: grayscale(1) brightness(.48); -webkit-backdrop-filter: grayscale(1) brightness(.48); }
     }
     @media (prefers-reduced-motion: reduce) { #itia-home-field { transition: none; } }
   </style>
