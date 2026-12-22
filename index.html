@@ -88,22 +88,18 @@
 
     /* RE△NIV visual-only landing field. No audio runtime is loaded. */
     #splash { isolation: isolate; }
-    #itia-home-field, #itia-home-desaturate { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-    #itia-home-field { z-index: -2; opacity: 0; filter: grayscale(1) brightness(.68); transition: opacity 2.4s cubic-bezier(.16,.78,.34,1); }
-    #splash.itia-field-active #itia-home-field { opacity: 1; transition: none; }
-    #itia-home-desaturate { z-index: -1; display: none; }
+    #itia-home-field, #itia-home-ink { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    #itia-home-field { z-index: -2; opacity: 0; filter: grayscale(1) brightness(.68); transition: opacity 2.85s cubic-bezier(.16,.78,.34,1); }
+    #splash.itia-exposed #itia-home-field { opacity: 1; transition: none; }
+    #splash.itia-spectrum #itia-home-field { filter: brightness(1.45); }
+    #itia-home-ink { z-index: -1; }
     #splash-logo { touch-action: none; }
-    @supports ((backdrop-filter: grayscale(1)) or (-webkit-backdrop-filter: grayscale(1))) {
-      #splash.itia-logo-color #itia-home-field { filter: none; }
-      #splash.itia-logo-color #itia-home-desaturate { display: block; backdrop-filter: grayscale(1) brightness(.48); -webkit-backdrop-filter: grayscale(1) brightness(.48); }
-    }
     @media (prefers-reduced-motion: reduce) { #itia-home-field { transition: none; } }
   </style>
 <link rel="stylesheet" href="morphosis-v1.css">
 </head>
 <body>
 <div id="splash">
-  <div id="itia-home-desaturate" aria-hidden="true"></div>
   <div id="splash-logo"><span>I</span><span>T</span><span>I</span><span>A</span></div>
   <div id="btn-group">
     <button class="splash-btn" onclick="ITIA_openFamily()">I T I A Family</button>
@@ -196,7 +192,7 @@
 <script src="family.js?v=2"></script>
 <script src="admin.js?v=3"></script>
 <script src="app.js?v=4.1-home-silent"></script>
-<script src="itia-reaniv-home.js?v=1.0.0" defer></script>
+<script src="itia-reaniv-home.js?v=1.1-p1-09exw" defer></script>
 <script src="morphosis-v1.js?v=2.2.0" defer></script>
 <script>
   (function(){
