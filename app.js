@@ -31,7 +31,7 @@ function playTone(freq, type, duration, vol) {
   } catch(e) {}
 }
 function soundHover()  { playTone(880, 'sine', 0.18, 0.03); }
-function soundOpen()   { playTone(440, 'sine', 0.12, 0.04); setTimeout(() => playTone(660, 'sine', 0.18, 0.035), 80); }
+function soundOpen()   { const home=document.getElementById('splash'); if(home && !home.inert && getComputedStyle(home).display !== 'none') return; playTone(440, 'sine', 0.12, 0.04); setTimeout(() => playTone(660, 'sine', 0.18, 0.035), 80); }
 function soundClose()  { playTone(550, 'sine', 0.1, 0.03); setTimeout(() => playTone(380, 'sine', 0.15, 0.025), 70); }
 function soundNav()    { playTone(700, 'sine', 0.08, 0.025); }
 function soundPause()  { playTone(200, 'sine', 0.2, 0.04); }
@@ -322,8 +322,7 @@ function buildGrid() {
   });
 }
 document.querySelectorAll('.splash-btn').forEach(function(btn) {
-  btn.addEventListener('mouseenter', function(){ soundHover(); });
-  btn.addEventListener('touchstart', function(){ soundHover(); hapticTap(); }, { passive: true });
+  btn.addEventListener('touchstart', function(){ hapticTap(); }, { passive: true });
 });
 function setView(v) {
   document.getElementById('grid').className=v==='list'?'list':'';
